@@ -1,0 +1,14 @@
+<component name="ArtifactManager">
+  <artifact type="war" name="duanma:war">
+    <output-path>$PROJECT_DIR$/target</output-path>
+    <properties id="maven-jee-properties">
+      <options>
+        <module>duanma</module>
+        <packaging>war</packaging>
+      </options>
+    </properties>
+    <root id="archive" name="duanma-1.0-SNAPSHOT.war">
+      <element id="artifact" artifact-name="duanma:war exploded" />
+    </root>
+  </artifact>
+</component>
