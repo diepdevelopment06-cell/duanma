@@ -1,5 +1,6 @@
 package com.example.duanma.controller;
 
+
 import com.example.duanma.entity.HoaDon;
 import com.example.duanma.entity.NguoiDung;
 import com.example.duanma.entity.SanPhamChiTiet;
@@ -16,14 +17,13 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-
 @WebServlet("/gio-hang")
 public class GioHangServlet extends HttpServlet {
     private final SanPhamChiTietService spctService = new SanPhamChiTietService();
     private final HoaDonService hoaDonService = new HoaDonService();
 
     @SuppressWarnings("unchecked")
-    private List<GioHangItem> getOrCreateCart(HttpSession session) {
+    private List<GioHangItem> getCart(HttpSession session) {
         List<GioHangItem> cart = (List<GioHangItem>) session.getAttribute("cart");
         if (cart == null) {
             cart = new ArrayList<>();
@@ -37,7 +37,7 @@ public class GioHangServlet extends HttpServlet {
         req.setCharacterEncoding("UTF-8");
         resp.setCharacterEncoding("UTF-8");
 
-        List<GioHangItem> cart = getOrCreateCart(req.getSession());
+        List<GioHangItem> cart = getCart(req.getSession());
         req.setAttribute("cart", cart);
         req.setAttribute("tongTien", hoaDonService.tinhTongTienGioHang(cart));
         req.getRequestDispatcher("/views/shop/gio-hang.jsp").forward(req, resp);
@@ -49,7 +49,7 @@ public class GioHangServlet extends HttpServlet {
         resp.setCharacterEncoding("UTF-8");
 
         HttpSession session = req.getSession();
-        List<GioHangItem> cart = getOrCreateCart(session);
+        List<GioHangItem> cart = getCart(session);
         String action = req.getParameter("action");
 
         if ("add".equals(action)) {
@@ -57,11 +57,12 @@ public class GioHangServlet extends HttpServlet {
             Integer soLuong = Integer.parseInt(req.getParameter("soLuong"));
             SanPhamChiTiet spct = spctService.getById(idSpct);
 
-            if (spct != null && soLuong > 0) {
+            if (spct != null && soLuong > 0 && spct.getSoLuong() != null && spct.getSoLuong() >= soLuong) {
                 boolean found = false;
                 for (GioHangItem item : cart) {
                     if (item.getSanPhamChiTiet().getId().equals(idSpct)) {
-                        item.setSoLuong(item.getSoLuong() + soLuong);
+                        int newQty = item.getSoLuong() + soLuong;
+                        item.setSoLuong(Math.min(newQty, spct.getSoLuong()));
                         found = true;
                         break;
                     }
@@ -69,8 +70,13 @@ public class GioHangServlet extends HttpServlet {
                 if (!found) {
                     cart.add(new GioHangItem(spct, soLuong));
                 }
+                String tenSp = spct.getSanPham() != null ? spct.getSanPham().getTenSanPham() : "Sản phẩm";
+                session.setAttribute("msg", "Đã thêm \"" + tenSp + "\" vào giỏ hàng!");
+            } else {
+                session.setAttribute("msg", "Số lượng không hợp lệ hoặc vượt quá tồn kho!");
             }
-            resp.sendRedirect(req.getContextPath() + "/gio-hang");
+
+            resp.sendRedirect(req.getContextPath() + "/shop");
             return;
         }
 
@@ -84,13 +90,19 @@ public class GioHangServlet extends HttpServlet {
         if ("checkout".equals(action)) {
             String diaChi = req.getParameter("diaChiGiao");
             String sdt = req.getParameter("soDienThoaiNhan");
-            String ghiChu = req.getParameter("ghiChu");
+            String pttt = req.getParameter("phuongThucThanhToan");
+            String ghiChuNhap = req.getParameter("ghiChu");
+
+            String tenPttt = "CHUYEN_KHOAN".equals(pttt) ? "Chuyển khoản ngân hàng" : "Tiền mặt";
+            String ghiChuDayDu = "Thanh toán: " + tenPttt
+                    + (ghiChuNhap != null && !ghiChuNhap.trim().isEmpty() ? " | " + ghiChuNhap.trim() : "");
+
             NguoiDung user = (NguoiDung) session.getAttribute("currentUser");
 
-            HoaDon hd = hoaDonService.datHang(user, cart, diaChi, sdt, ghiChu);
+            HoaDon hd = hoaDonService.datHang(user, cart, diaChi, sdt, ghiChuDayDu);
             if (hd != null) {
                 cart.clear();
-                session.setAttribute("msg", "Đặt hàng thành công! Mã hóa đơn: " + hd.getMaHoaDon());
+                session.setAttribute("msg", "Đặt hàng thành công! Mã HĐ: " + hd.getMaHoaDon() + " (" + tenPttt + ")");
                 resp.sendRedirect(req.getContextPath() + "/shop");
                 return;
             } else {
